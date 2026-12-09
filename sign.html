@@ -116,6 +116,7 @@
   <span style="font-size:18px; color:red;">
     (@kyonggi.ac.kr로 로그인 후 아래에 성명기입)
   </span></h3>
+      <p style="font-size:18px;margin:16px 0 0;">제출 받는 곳: <b id="nameReceiver" style="color:#002D72;">-</b></p>
       <input id="nameInput" type="text" placeholder="이름 입력" style="font-size:24px;padding:10px;margin-top:20px;width:80%;border:1px solid #ccc;border-radius:8px;"><br><br>
       <button id="confirmName" style="padding:15px 30px;font-size:24px;">확인</button>
     </div>
@@ -128,9 +129,9 @@
       <div class="complete-info">
         <div><span class="lbl">문서</span><span class="val" id="completeDocTitle"></span></div>
         <div><span class="lbl">제출자</span><span class="val" id="completeUser"></span></div>
+        <div><span class="lbl">제출 받는 곳</span><span class="val" id="completeReceiver"></span></div>
         <div><span class="lbl">제출 시각</span><span class="val" id="completeTime"></span></div>
       </div>
-      <button id="resubmitBtn">다시 제출하기</button>
     </div>
   </div>
   <div id="loadingModal" class="modal">
@@ -206,6 +207,7 @@
       data = snap.data();
       if (!ALLOWED_RECEIVERS.includes(data.receiver)) return alert('잘못된 링크입니다. 연구지원팀에 문의해 주세요.');
       document.getElementById('receiverInfo').textContent = data.receiver;
+      document.getElementById('nameReceiver').textContent = data.receiver;
       if (!data.fields) data.fields = [{ type: 'signature', page: data.page, posX: data.posX, posY: data.posY }];
       const rawPdf = Uint8Array.from(atob(data.pdfBase64), c => c.charCodeAt(0));
       pdfDoc = await pdfjsLib.getDocument({ data: rawPdf }).promise;
@@ -367,10 +369,8 @@
 
     document.getElementById('submitBtn').onclick = () => {
       if (Object.keys(fieldValues).length === 0) { alert('최소 한 개 항목은 작성해주세요.'); return; }
-      if (!userName) {
-        document.getElementById('nameInput').value = '';
-        document.getElementById('nameModal').style.display = 'flex';
-      } else startAuthAndSend();
+      document.getElementById('nameInput').value = userName || '';
+      document.getElementById('nameModal').style.display = 'flex';
     };
 
     document.getElementById('confirmName').onclick = () => {
@@ -390,11 +390,11 @@
       }).requestAccessToken();
     }
 
-    document.getElementById('resubmitBtn').onclick = () => location.reload();
 
     function showCompleteScreen() {
       document.getElementById('completeDocTitle').textContent = data.docTitle || '-';
       document.getElementById('completeUser').textContent = userName || '-';
+      document.getElementById('completeReceiver').textContent = data.receiver || '-';
       document.getElementById('completeTime').textContent = new Date().toLocaleString('ko-KR');
       document.getElementById('completeScreen').classList.add('show');
       window.scrollTo(0, 0);
