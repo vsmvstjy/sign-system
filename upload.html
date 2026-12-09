@@ -73,7 +73,7 @@
     <div id="formArea">
       <input type="text" id="docTitle" placeholder="문서 제목">
       <select id="receiver">
-        <option value="">회신 받을 담당자 선택</option>
+        <option value="">회신 받을 이메일 선택</option>
       </select>
       <input type="file" id="pdfFile" accept="application/pdf">
       <button id="generate">링크 생성</button>
@@ -87,20 +87,29 @@
   <script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
   <script type="module">
     import { db } from './firebase-config.js';
-    import { doc, setDoc, Timestamp } from 'https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore.js';
+    import { doc, setDoc, getDoc, Timestamp } from 'https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore.js';
 
-    // 회신 받을 담당자 목록 — Firestore 규칙의 receiver 허용 목록과 똑같이 맞출 것
-    const RECEIVERS = [
-      { label: '연구지원팀', email: 'rsc@kyonggi.ac.kr' },
-      { label: '이주영', email: 'jy.lee@kyonggi.ac.kr' },
-    ];
+    // 회신 받을 이메일 목록: Firestore 'config/receivers' 문서의 emails 배열에서 불러옴
+    // (주소 추가·삭제는 Firestore 콘솔에서 그 문서만 고치면 규칙·서명 페이지에 함께 반영)
     const receiverSel = document.getElementById('receiver');
-    RECEIVERS.forEach(r => {
-      const o = document.createElement('option');
-      o.value = r.email;
-      o.textContent = `${r.label} - ${r.email}`;
-      receiverSel.appendChild(o);
-    });
+    let RECEIVERS = [];
+    async function loadReceivers() {
+      try {
+        const snap = await getDoc(doc(db, 'config', 'receivers'));
+        RECEIVERS = (snap.exists() && Array.isArray(snap.data().emails)) ? snap.data().emails : [];
+      } catch (err) {
+        console.error(err);
+        RECEIVERS = [];
+      }
+      RECEIVERS.forEach(email => {
+        const o = document.createElement('option');
+        o.value = email;
+        o.textContent = email;
+        receiverSel.appendChild(o);
+      });
+      if (!RECEIVERS.length) alert('회신 이메일 목록을 불러오지 못했습니다. Firestore의 config/receivers 문서를 확인해 주세요.');
+    }
+    loadReceivers();
 
     // 추측하기 어려운 문서 id (암호학적 난수 16자리)
     function newId() {
@@ -288,7 +297,7 @@
       const title = document.getElementById('docTitle').value;
       const receiver = receiverSel.value;
       if (!title || !receiver || !pdfBase64) return alert('모두 입력해주세요');
-      if (!RECEIVERS.some(r => r.email === receiver)) return alert('회신 받을 담당자를 목록에서 선택해 주세요');
+      if (!RECEIVERS.includes(receiver)) return alert('회신 받을 이메일을 목록에서 선택해 주세요');
       if (fields.length === 0) return alert('필드를 하나 이상 추가해주세요');
       const id = newId();
       const twoDaysLater = Timestamp.fromDate(new Date(Date.now() + 2 * 24 * 60 * 60 * 1000));
@@ -299,7 +308,7 @@
         });
       } catch (err) {
         console.error(err);
-        return alert('링크 생성에 실패했습니다. 담당자 목록이 Firestore 규칙과 같은지, PC 시계가 맞는지 확인해 주세요.');
+        return alert('링크 생성에 실패했습니다. Firestore 규칙이 적용됐는지, PC 시계가 맞는지 확인해 주세요.');
       }
       const url = `${window.location.origin}/sign.html?id=${id}`;
       const out = document.getElementById('linkOutput');
