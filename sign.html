@@ -161,8 +161,8 @@
     initializeApp(firebaseConfig);
     const db = getFirestore();
 
-    // 서명 문서를 받을 수 있는 주소 (Firestore 규칙의 허용 목록과 같게)
-    const ALLOWED_RECEIVERS = ['rsc@kyonggi.ac.kr', 'jy.lee@kyonggi.ac.kr'];
+    // 서명 문서를 받을 수 있는 주소: Firestore 'config/receivers' 문서의 emails 배열에서 불러옴
+    let ALLOWED_RECEIVERS = [];
 
     const RENDER_SCALE = window.innerWidth < 768 ? 1.2 : 1.5;
     let data, pdfDoc, currentPage = 1, totalPages = 0;
@@ -195,6 +195,10 @@
       const id = new URLSearchParams(location.search).get('id');
       if (!id || !/^[a-z0-9]{6,40}$/.test(id)) return alert('잘못된 링크입니다.');
       document.getElementById('loadingText').style.display = 'block';
+      try {
+        const cfg = await getDoc(doc(db, 'config', 'receivers'));
+        ALLOWED_RECEIVERS = (cfg.exists() && Array.isArray(cfg.data().emails)) ? cfg.data().emails : [];
+      } catch (e) { console.error(e); ALLOWED_RECEIVERS = []; }
       let snap;
       try { snap = await getDoc(doc(db, 'signRequests', id)); }
       catch (e) { console.error(e); return alert('만료되었거나 잘못된 링크입니다.'); }
