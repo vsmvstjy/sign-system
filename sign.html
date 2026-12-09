@@ -72,7 +72,8 @@
       <div class="main">연구지원팀 전자서명 시스템</div>
     </div>
   </header>
-  <div class="notice"><b>본 문서는 연구지원팀 전자서명 시스템을 통해 서명자의 학교 이메일 계정을 사용하여 제출됩니다.</b></div>
+  <div class="notice"><b>본 문서는 연구지원팀 전자서명 시스템을 통해 서명자의 학교 이메일 계정을 사용하여 제출됩니다.</b>
+    <br>제출 받는 곳: <b id="receiverInfo">-</b></div>
 
   <div id="progressArea">
     <span id="progressText">문서를 불러오는 중...</span>
@@ -141,7 +142,7 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
   <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';</script>
-  <script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://apis.google.com/js/api.js"></script>
 
@@ -159,6 +160,9 @@
     };
     initializeApp(firebaseConfig);
     const db = getFirestore();
+
+    // 서명 문서를 받을 수 있는 주소 (Firestore 규칙의 허용 목록과 같게)
+    const ALLOWED_RECEIVERS = ['rsc@kyonggi.ac.kr', 'jy.lee@kyonggi.ac.kr'];
 
     const RENDER_SCALE = window.innerWidth < 768 ? 1.2 : 1.5;
     let data, pdfDoc, currentPage = 1, totalPages = 0;
@@ -189,10 +193,15 @@
 
     async function init() {
       const id = new URLSearchParams(location.search).get('id');
+      if (!id || !/^[a-z0-9]{6,40}$/.test(id)) return alert('잘못된 링크입니다.');
       document.getElementById('loadingText').style.display = 'block';
-      const snap = await getDoc(doc(db, 'signRequests', id));
+      let snap;
+      try { snap = await getDoc(doc(db, 'signRequests', id)); }
+      catch (e) { console.error(e); return alert('만료되었거나 잘못된 링크입니다.'); }
       if (!snap.exists()) return alert('잘못된 링크입니다.');
       data = snap.data();
+      if (!ALLOWED_RECEIVERS.includes(data.receiver)) return alert('잘못된 링크입니다. 연구지원팀에 문의해 주세요.');
+      document.getElementById('receiverInfo').textContent = data.receiver;
       if (!data.fields) data.fields = [{ type: 'signature', page: data.page, posX: data.posX, posY: data.posY }];
       const rawPdf = Uint8Array.from(atob(data.pdfBase64), c => c.charCodeAt(0));
       pdfDoc = await pdfjsLib.getDocument({ data: rawPdf }).promise;
@@ -487,6 +496,7 @@
       const subjectText = `[전자서명 제출] ${data.docTitle} - ${userName}`;
       const utf8Bytes = new TextEncoder().encode(subjectText);
       const subject = `=?UTF-8?B?${btoa(String.fromCharCode(...utf8Bytes))}?=`;
+      if (!ALLOWED_RECEIVERS.includes(data.receiver)) { document.getElementById('loadingModal').style.display = 'none'; return alert('잘못된 링크입니다.'); }
       const lines = ['MIME-Version: 1.0', `To: ${data.receiver}`, `Subject: ${subject}`, `Content-Type: multipart/mixed; boundary=${boundary}`, '', ...parts];
       const raw = btoa(unescape(encodeURIComponent(lines.join('\r\n')))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 
