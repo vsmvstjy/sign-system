@@ -37,7 +37,7 @@
     .field-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; background: white; border: 1px solid #eee; border-radius: 6px; margin: 4px 0; font-size: 13px; }
     .del-btn { background: #ff4d4f; color: white; border: none; border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
     #formArea { max-width: 500px; margin: 20px auto; text-align: center; }
-    #formArea input, #formArea button { width: 100%; margin: 8px 0; padding: 10px; font-size: 14px; }
+    #formArea input, #formArea select, #formArea button { width: 100%; margin: 8px 0; padding: 10px; font-size: 14px; }
     #linkOutput { text-align: center; word-break: break-word; margin-top: 10px; }
     footer { text-align: center; padding: 16px; font-size: 12px; color: #999; border-top: 1px solid #e8e8e8; margin-top: 40px; }
   </style>
@@ -72,7 +72,9 @@
     <div id="fieldList"></div>
     <div id="formArea">
       <input type="text" id="docTitle" placeholder="문서 제목">
-      <input type="email" id="receiver" placeholder="회신 받을 이메일">
+      <select id="receiver">
+        <option value="">회신 받을 담당자 선택</option>
+      </select>
       <input type="file" id="pdfFile" accept="application/pdf">
       <button id="generate">링크 생성</button>
       <p id="linkOutput"></p>
@@ -86,6 +88,27 @@
   <script type="module">
     import { db } from './firebase-config.js';
     import { doc, setDoc, Timestamp } from 'https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore.js';
+
+    // 회신 받을 담당자 목록 — Firestore 규칙의 receiver 허용 목록과 똑같이 맞출 것
+    const RECEIVERS = [
+      { label: '담당자1 (업무명)', email: '담당자메일1@kyonggi.ac.kr' },
+      { label: '담당자2 (업무명)', email: '담당자메일2@kyonggi.ac.kr' },
+    ];
+    const receiverSel = document.getElementById('receiver');
+    RECEIVERS.forEach(r => {
+      const o = document.createElement('option');
+      o.value = r.email;
+      o.textContent = `${r.label} - ${r.email}`;
+      receiverSel.appendChild(o);
+    });
+
+    // 추측하기 어려운 문서 id (암호학적 난수 16자리)
+    function newId() {
+      const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+      const buf = new Uint8Array(16);
+      crypto.getRandomValues(buf);
+      return Array.from(buf, b => chars[b % 36]).join('');
+    }
 
     const RENDER_SCALE = 1.2;
     let pdfDoc, currentPage = 1, totalPages = 0, pdfBase64 = '';
@@ -263,17 +286,27 @@
 
     document.getElementById('generate').onclick = async () => {
       const title = document.getElementById('docTitle').value;
-      const receiver = document.getElementById('receiver').value;
+      const receiver = receiverSel.value;
       if (!title || !receiver || !pdfBase64) return alert('모두 입력해주세요');
+      if (!RECEIVERS.some(r => r.email === receiver)) return alert('회신 받을 담당자를 목록에서 선택해 주세요');
       if (fields.length === 0) return alert('필드를 하나 이상 추가해주세요');
-      const id = Math.random().toString(36).substr(2, 10);
+      const id = newId();
       const twoDaysLater = Timestamp.fromDate(new Date(Date.now() + 2 * 24 * 60 * 60 * 1000));
-      await setDoc(doc(db, 'signRequests', id), {
-        docTitle: title, receiver, pdfBase64, fields,
-        createdAt: Timestamp.now(), expiresAt: twoDaysLater
-      });
+      try {
+        await setDoc(doc(db, 'signRequests', id), {
+          docTitle: title, receiver, pdfBase64, fields,
+          createdAt: Timestamp.now(), expiresAt: twoDaysLater
+        });
+      } catch (err) {
+        console.error(err);
+        return alert('링크 생성에 실패했습니다. 담당자 목록이 Firestore 규칙과 같은지, PC 시계가 맞는지 확인해 주세요.');
+      }
       const url = `${window.location.origin}/sign.html?id=${id}`;
-      document.getElementById('linkOutput').innerHTML = `<a href="${url}" target="_blank">${url}</a>`;
+      const out = document.getElementById('linkOutput');
+      out.textContent = '';
+      const a = document.createElement('a');
+      a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = url;
+      out.appendChild(a);
     };
   </script>
 </body>
